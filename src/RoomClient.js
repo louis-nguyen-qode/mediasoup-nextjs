@@ -315,7 +315,10 @@ export default class RoomClient {
 		);
 
 		const protooTransport = new protooClient.WebSocketTransport(
-			this._protooUrl
+			this._protooUrl,
+			{
+				origin: 'https://louis.internal.qode.world'
+			}
 		);
 
 		this._protoo = new protooClient.Peer(protooTransport);

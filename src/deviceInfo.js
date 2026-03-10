@@ -1,7 +1,9 @@
 import bowser from 'bowser';
 
 // TODO: For testing.
-window.BOWSER = bowser;
+if (typeof window !== 'undefined') {
+	window.BOWSER = bowser;
+}
 
 export default function () {
 	const ua = navigator.userAgent;

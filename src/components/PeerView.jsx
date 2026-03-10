@@ -5,17 +5,11 @@ import classnames from 'classnames';
 import Spinner from 'react-spinner';
 import clipboardCopy from 'clipboard-copy';
 import hark from 'hark';
-import * as faceapi from 'face-api.js';
 import Logger from '../Logger';
 import * as appPropTypes from './appPropTypes';
 import EditableInput from './EditableInput';
 
 const logger = new Logger('PeerView');
-
-const tinyFaceDetectorOptions = new faceapi.TinyFaceDetectorOptions({
-	inputSize: 160,
-	scoreThreshold: 0.5,
-});
 
 export default class PeerView extends React.Component {
 	constructor(props) {
@@ -33,7 +27,6 @@ export default class PeerView extends React.Component {
 
 		this._audioElemRef = React.createRef();
 		this._videoElemRef = React.createRef();
-		this._canvasElemRef = React.createRef();
 
 		// Latest received video track.
 		// @type {MediaStreamTrack}
@@ -49,9 +42,6 @@ export default class PeerView extends React.Component {
 
 		// Periodic timer for reading video resolution.
 		this._videoResolutionPeriodicTimer = null;
-
-		// requestAnimationFrame for face detection.
-		this._faceDetectionRequestAnimationFrame = null;
 	}
 
 	render() {
@@ -473,11 +463,6 @@ export default class PeerView extends React.Component {
 					controls={false}
 				/>
 
-				<canvas
-					ref={this._canvasElemRef}
-					className={classnames('face-detection', { 'is-me': isMe })}
-				/>
-
 				<div className="volume-container">
 					<div className={classnames('bar', `level${audioVolume}`)} />
 				</div>
@@ -503,7 +488,6 @@ export default class PeerView extends React.Component {
 		if (this._hark) this._hark.stop();
 
 		clearInterval(this._videoResolutionPeriodicTimer);
-		cancelAnimationFrame(this._faceDetectionRequestAnimationFrame);
 
 		const videoElem = this._videoElemRef.current;
 
@@ -530,8 +514,6 @@ export default class PeerView extends React.Component {
 	}
 
 	_setTracks(audioTrack, videoTrack) {
-		const { faceDetection } = this.props;
-
 		if (this._audioTrack === audioTrack && this._videoTrack === videoTrack)
 			return;
 
@@ -541,8 +523,6 @@ export default class PeerView extends React.Component {
 		if (this._hark) this._hark.stop();
 
 		this._stopVideoResolution();
-
-		if (faceDetection) this._stopFaceDetection();
 
 		const audioElem = this._audioElemRef.current;
 		const videoElem = this._videoElemRef.current;
@@ -585,8 +565,6 @@ export default class PeerView extends React.Component {
 				.catch(error => logger.warn('videoElem.play() failed:%o', error));
 
 			this._startVideoResolution();
-
-			if (faceDetection) this._startFaceDetection();
 		} else {
 			videoElem.srcObject = null;
 		}
@@ -638,61 +616,6 @@ export default class PeerView extends React.Component {
 			videoResolutionWidth: null,
 			videoResolutionHeight: null,
 		});
-	}
-
-	_startFaceDetection() {
-		const videoElem = this._videoElemRef.current;
-		const canvasElem = this._canvasElemRef.current;
-
-		const step = async () => {
-			// NOTE: Somehow this is critical. Otherwise the Promise returned by
-			// faceapi.detectSingleFace() never resolves or rejects.
-			if (!this._videoTrack || videoElem.readyState < 2) {
-				this._faceDetectionRequestAnimationFrame = requestAnimationFrame(step);
-
-				return;
-			}
-
-			const detection = await faceapi.detectSingleFace(
-				videoElem,
-				tinyFaceDetectorOptions
-			);
-
-			if (detection) {
-				const width = videoElem.offsetWidth;
-				const height = videoElem.offsetHeight;
-
-				canvasElem.width = width;
-				canvasElem.height = height;
-
-				// const resizedDetection = detection.forSize(width, height);
-				const resizedDetections = faceapi.resizeResults(detection, {
-					width,
-					height,
-				});
-
-				faceapi.draw.drawDetections(canvasElem, resizedDetections);
-			} else {
-				// Trick to hide the canvas rectangle.
-				canvasElem.width = 0;
-				canvasElem.height = 0;
-			}
-
-			this._faceDetectionRequestAnimationFrame = requestAnimationFrame(() =>
-				setTimeout(step, 100)
-			);
-		};
-
-		step();
-	}
-
-	_stopFaceDetection() {
-		cancelAnimationFrame(this._faceDetectionRequestAnimationFrame);
-
-		const canvasElem = this._canvasElemRef.current;
-
-		canvasElem.width = 0;
-		canvasElem.height = 0;
 	}
 
 	_printProducerScore(id, score) {
